@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+
+{% block title %}
+Добавить задачу
+{% endblock %}
+
+{% block content %}
+<h2>Новая задача</h2>
+
+{% for error in errors|default([]) %}
+    <p style="color: red;">{{ error }}</p>
+{% endfor %}
+
+<form method="POST">
+    <p>
+        <label>Название</label>
+        <input type="text" name="title" value="{{ title|default('') }}">
+    </p>
+
+    <p>
+        <label>Описание</label>
+        <textarea name="description">{{ description|default('') }}</textarea>
+    </p>
+
+    <p>
+        <label>Приоритет</label>
+        <select name="priority">
+            <option value="High">Высокий</option>
+            <option value="Low" selected>Низкий</option>
+        </select>
+    </p>
+
+    <button type="submit">Сохранить</button>
+</form>
+{% endblock %}

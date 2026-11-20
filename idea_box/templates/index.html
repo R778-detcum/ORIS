@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+
+{% block title %}
+Главная — Менеджер Задач
+{% endblock %}
+
+{% block content %}
+<h2>Мои задачи</h2>
+
+<div>
+    <a href="/?priority=all">Все задачи</a> |
+    <a href="/?priority=high">Только Высокий</a> |
+    <a href="/?priority=low">Только Низкий</a>
+</div>
+<hr>
+
+{% if tasks %}
+    {% for task in tasks %}
+        <div>
+            <h3>
+                <a href="{{ url_for('detail', task_id=task.id) }}">
+                    {% if task.done %}
+                        <s>{{ task.title }}</s> (Выполнено)
+                    {% else %}
+                        {{ task.title }}
+                    {% endif %}
+                </a>
+            </h3>
+
+            <p>{{ task.description }}</p>
+            <p>Приоритет: {{ task.priority }}</p>
+
+            <form method="POST" action="/task/{{ task.id }}/done" style="display:inline;">
+                <button type="submit">
+                    {% if task.done %}Вернуть{% else %}Выполнено{% endif %}
+                </button>
+            </form>
+
+            <form method="POST" action="/task/{{ task.id }}/delete" style="display:inline;">
+                <button type="submit">Удалить</button>
+            </form>
+        </div>
+        <hr>
+    {% endfor %}
+{% else %}
+    <p>Задач пока нет.</p>
+{% endif %}
+
+{% endblock %}

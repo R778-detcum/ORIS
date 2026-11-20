@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+
+{% block title %}
+{{ task.title }}
+{% endblock %}
+
+{% block content %}
+<h2>{{ task.title }}</h2>
+<p>{{ task.description }}</p>
+<p>Приоритет: {{ task.priority }}</p>
+<p>Статус: {% if task.done %}Выполнено{% else %}В процессе{% endif %}</p>
+
+<hr>
+<a href="{{ url_for('edit_task', task_id=task.id) }}"><button>Редактировать</button></a> |
+<a href="{{ url_for('index') }}">Назад</a>
+{% endblock %}
