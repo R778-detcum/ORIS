@@ -1,135 +1,248 @@
-from flask import Flask, render_template, request, redirect, url_for
+from flask import Flask, render_template, request, redirect, url_for, session
+import sqlite3
+from werkzeug.security import generate_password_hash, check_password_hash
 
 app = Flask(__name__)
+app.secret_key = 'super_secret_key_for_sessions'
 
-tasks = [
-    {
-        "id": 1,
-        "title": "Learn Flask",
-        "description": "Some description",
-        "priority": "High",
-        "done": False
-    },
-    {
-        "id": 2,
-        "title": "Create a portfolio",
-        "description": "Make a personal website",
-        "priority": "Low",
-        "done": True
-    },
-    {
-        "id": 3,
-        "title": "Пройти 10к шагов",
-        "description": "Погулять на свежем воздухе",
-        "priority": "High",
-        "done": False
-    }
-]
+
+
+
+def connect_db():
+    db = sqlite3.connect("app.db")
+    db.row_factory = sqlite3.Row
+    return db
+
+
+def init_db():
+    with connect_db() as db:
+
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS users (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                username TEXT UNIQUE NOT NULL,
+                password_hash TEXT NOT NULL
+            )
+        """)
+
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS categories (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL
+            )
+        """)
+
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS tasks (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                category_id INTEGER,
+                title TEXT NOT NULL,
+                description TEXT NOT NULL,
+                priority TEXT NOT NULL,
+                done BOOLEAN NOT NULL DEFAULT 0,
+                FOREIGN KEY (user_id) REFERENCES users(id),
+                FOREIGN KEY (category_id) REFERENCES categories(id)
+            )
+        """)
+
+        cursor = db.execute("SELECT COUNT(*) FROM categories")
+        if cursor.fetchone()[0] == 0:
+            db.execute("INSERT INTO categories (name) VALUES ('Работа')")
+            db.execute("INSERT INTO categories (name) VALUES ('Личное')")
+            db.commit()
+
+
+init_db()
+
+
+
+
+@app.route("/register", methods=["GET", "POST"])
+def register():
+    if request.method == "POST":
+        username = request.form.get("username", "").strip()
+        password = request.form.get("password", "").strip()
+
+        if not username or not password:
+            return render_template("register.html", error="Заполните все поля")
+
+        db = connect_db()
+        user = db.execute("SELECT * FROM users WHERE username = ?", (username,)).fetchone()
+
+        if user:
+            return render_template("register.html", error="Пользователь уже существует")
+
+        hashed_pw = generate_password_hash(password)
+        db.execute("INSERT INTO users (username, password_hash) VALUES (?, ?)", (username, hashed_pw))
+        db.commit()
+        return redirect(url_for("login"))
+
+    return render_template("register.html")
+
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    if request.method == "POST":
+        username = request.form.get("username", "").strip()
+        password = request.form.get("password", "").strip()
+
+        db = connect_db()
+        user = db.execute("SELECT * FROM users WHERE username = ?", (username,)).fetchone()
+
+        if user and check_password_hash(user["password_hash"], password):
+            session["user_id"] = user["id"]
+            session["username"] = user["username"]
+            return redirect(url_for("index"))
+        else:
+            return render_template("login.html", error="Неверный логин или пароль")
+
+    return render_template("login.html")
+
+
+@app.route("/logout")
+def logout():
+    session.clear()
+    return redirect(url_for("login"))
+
+
+
 
 @app.route("/")
 def index():
-    current_filter = request.args.get("priority","all")
+    if "user_id" not in session:
+        return redirect(url_for("login"))
+
+    current_filter = request.args.get("priority", "all")
+    db = connect_db()
+
+
+    query = """
+        SELECT tasks.*, categories.name AS category_name 
+        FROM tasks 
+        LEFT JOIN categories ON tasks.category_id = categories.id 
+        WHERE tasks.user_id = ?
+    """
+    params = [session["user_id"]]
+
     if current_filter == "high":
-        filtered_tasks = [t for t in tasks if t["priority"] == "High"]
+        query += " AND tasks.priority = 'High'"
     elif current_filter == "low":
-        filtered_tasks = [t for t in tasks if t["priority"] == "Low"]
-    else:
-        filtered_tasks = tasks
-    return render_template("index.html", tasks = filtered_tasks, current_filter=current_filter)
+        query += " AND tasks.priority = 'Low'"
 
-@app.route("/task/<int:task_id>/done", methods=["POST"])
-def done_task(task_id):
-    for task in tasks:
-        if task["id"] == task_id:
-            task["done"] = not task["done"]
-            break
-    return redirect(url_for("index"))
+    tasks = db.execute(query, params).fetchall()
+    db.close()
+    return render_template("index.html", tasks=tasks, current_filter=current_filter)
 
-@app.route("/task/<int:task_id>/delete", methods=["POST"])
-def delete_task(task_id):
-    global tasks
-    tasks = [t for t in tasks if t["id"] != task_id]
-    return redirect(url_for("index"))
+
+@app.route("/tasks/add", methods=["GET", "POST"])
+def add_task():
+    if "user_id" not in session:
+        return redirect(url_for("login"))
+
+    db = connect_db()
+    if request.method == "POST":
+        title = request.form.get("title", "").strip()
+        description = request.form.get("description", "").strip()
+        priority = request.form.get("priority", "Low")
+        category_id = request.form.get("category_id")
+
+        if not title or not description:
+            categories = db.execute("SELECT * FROM categories").fetchall()
+            return render_template("add.html", categories=categories, errors=["Все поля обязательны"], title=title,
+                                   description=description)
+
+        db.execute("""
+            INSERT INTO tasks (user_id, category_id, title, description, priority, done) 
+            VALUES (?, ?, ?, ?, ?, 0)
+        """, (session["user_id"], category_id, title, description, priority))
+        db.commit()
+        db.close()
+        return redirect(url_for("index"))
+
+    categories = db.execute("SELECT * FROM categories").fetchall()
+    db.close()
+    return render_template("add.html", categories=categories)
+
 
 @app.route("/tasks/<int:task_id>")
 def detail(task_id):
-    task = None
-    for item in tasks:
-        if item["id"] == task_id:
-            task = item
-            break
+    if "user_id" not in session:
+        return redirect(url_for("login"))
+
+    db = connect_db()
+    task = db.execute("""
+        SELECT tasks.*, categories.name AS category_name 
+        FROM tasks 
+        LEFT JOIN categories ON tasks.category_id = categories.id 
+        WHERE tasks.id = ? AND tasks.user_id = ?
+    """, (task_id, session["user_id"])).fetchone()
+    db.close()
+
     if task is None:
-        return "Task not found", 404
+        return "Task not found or access denied", 404
+
     return render_template("detail.html", task=task)
 
 
 @app.route("/tasks/<int:task_id>/edit", methods=["GET", "POST"])
 def edit_task(task_id):
+    if "user_id" not in session:
+        return redirect(url_for("login"))
 
-    task = None
-    for item in tasks:
-        if item["id"] == task_id:
-            task = item
-            break
+    db = connect_db()
+    task = db.execute("SELECT * FROM tasks WHERE id = ? AND user_id = ?", (task_id, session["user_id"])).fetchone()
 
     if task is None:
         return "Task not found", 404
 
-
     if request.method == "POST":
-
         title = request.form.get("title", "").strip()
         description = request.form.get("description", "").strip()
         priority = request.form.get("priority", "Low")
+        category_id = request.form.get("category_id")
 
+        if not title or not description:
+            categories = db.execute("SELECT * FROM categories").fetchall()
+            return render_template("edit.html", task=task, categories=categories, errors=["Все поля обязательны"])
 
-        errors = []
-        if not title:
-            errors.append("Название обязательно")
-        if not description:
-            errors.append("Описание обязательно")
-
-        if errors:
-            return render_template("edit.html", task=task, errors=errors, title=title, description=description)
-
-
-        task["title"] = title
-        task["description"] = description
-        task["priority"] = priority
-
-
+        db.execute("""
+            UPDATE tasks 
+            SET title=?, description=?, priority=?, category_id=? 
+            WHERE id=? AND user_id=?
+        """, (title, description, priority, category_id, task_id, session["user_id"]))
+        db.commit()
+        db.close()
         return redirect(url_for("detail", task_id=task_id))
 
+    categories = db.execute("SELECT * FROM categories").fetchall()
+    db.close()
+    return render_template("edit.html", task=task, categories=categories)
 
-    return render_template("edit.html", task=task)
+
+@app.route("/tasks/<int:task_id>/delete", methods=["POST"])
+def delete_task(task_id):
+    if "user_id" in session:
+        db = connect_db()
+        db.execute("DELETE FROM tasks WHERE id = ? AND user_id = ?", (task_id, session["user_id"]))
+        db.commit()
+        db.close()
+    return redirect(url_for("index"))
 
 
+@app.route("/tasks/<int:task_id>/done", methods=["POST"])
+def done_task(task_id):
+    if "user_id" in session:
+        db = connect_db()
+        task = db.execute("SELECT done FROM tasks WHERE id = ? AND user_id = ?",
+                          (task_id, session["user_id"])).fetchone()
+        if task:
+            new_status = 0 if task["done"] == 1 else 1
+            db.execute("UPDATE tasks SET done = ? WHERE id = ?", (new_status, task_id))
+            db.commit()
+        db.close()
+    return redirect(url_for("index"))
 
-@app.route("/tasks/add", methods=["GET", "POST"])
-def add_task():
-    if request.method == "POST":
-        title = request.form.get("title", "").strip()
-        description = request.form.get("description", "").strip()
-        priority = request.form.get("priority", "Low")
-
-        errors = []
-        if not title: errors.append("название обязательно")
-        if not description: errors.append("описание обязательно")
-
-        if errors:
-            return render_template("add.html", errors=errors, title=title, description=description)
-
-        new_task = {
-            "id": len(tasks) + 1,
-            "title": title,
-            "description": description,
-            "priority": priority,
-            "done": False
-        }
-        tasks.append(new_task)
-        return redirect(url_for("index"))
-
-    return render_template("add.html")
 
 if __name__ == "__main__":
     app.run(debug=True)

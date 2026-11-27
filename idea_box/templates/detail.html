@@ -1,13 +1,10 @@
 {% extends "base.html" %}
-
-{% block title %}
-{{ task.title }}
-{% endblock %}
-
+{% block title %}{{ task.title }}{% endblock %}
 {% block content %}
 <h2>{{ task.title }}</h2>
 <p>{{ task.description }}</p>
 <p>Приоритет: {{ task.priority }}</p>
+<p>Категория: {{ task.category_name }}</p>
 <p>Статус: {% if task.done %}Выполнено{% else %}В процессе{% endif %}</p>
 
 <hr>

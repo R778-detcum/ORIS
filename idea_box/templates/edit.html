@@ -1,9 +1,5 @@
 {% extends "base.html" %}
-
-{% block title %}
-Редактировать задачу
-{% endblock %}
-
+{% block title %}Редактировать{% endblock %}
 {% block content %}
 <h2>Редактировать задачу</h2>
 
@@ -14,14 +10,12 @@
 <form method="POST">
     <p>
         <label>Название</label>
-        <input type="text" name="title" value="{{ title|default(task.title) }}">
+        <input type="text" name="title" value="{{ task.title }}">
     </p>
-
     <p>
         <label>Описание</label>
-        <textarea name="description">{{ description|default(task.description) }}</textarea>
+        <textarea name="description">{{ task.description }}</textarea>
     </p>
-
     <p>
         <label>Приоритет</label>
         <select name="priority">
@@ -29,9 +23,15 @@
             <option value="Low" {% if task.priority == 'Low' %}selected{% endif %}>Низкий</option>
         </select>
     </p>
-
+    <p>
+        <label>Категория</label>
+        <select name="category_id">
+            {% for cat in categories %}
+                <option value="{{ cat.id }}" {% if task.category_id == cat.id %}selected{% endif %}>{{ cat.name }}</option>
+            {% endfor %}
+        </select>
+    </p>
     <button type="submit">Сохранить</button>
 </form>
-
 <p><a href="{{ url_for('detail', task_id=task.id) }}">Отмена</a></p>
 {% endblock %}

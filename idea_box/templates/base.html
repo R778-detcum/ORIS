@@ -2,23 +2,26 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <title>{% block title %}IdeaBox{% endblock %}</title>
+    <title>{% block title %}Менеджер Задач{% endblock %}</title>
 </head>
-<body>
-
+<body style="font-family: Arial, sans-serif; padding: 20px;">
     <header>
-        <h1>Менеджер задач</h1>
+        <h1>Менеджер Задач</h1>
         <nav>
-            <a href="{{ url_for('index') }}">Главная</a>
-            <a href="{{ url_for('add_task') }}">Добавить задачу</a>
+            {% if session.user_id %}
+                <span>Привет, <b>{{ session.username }}</b>!</span> |
+                <a href="{{ url_for('index') }}">Главная</a> |
+                <a href="{{ url_for('add_task') }}">Добавить задачу</a> |
+                <a href="{{ url_for('logout') }}">Выйти</a>
+            {% else %}
+                <a href="{{ url_for('login') }}">Вход</a> |
+                <a href="{{ url_for('register') }}">Регистрация</a>
+            {% endif %}
         </nav>
     </header>
-
     <hr>
-
     <main>
         {% block content %}{% endblock %}
     </main>
-
 </body>
 </html>

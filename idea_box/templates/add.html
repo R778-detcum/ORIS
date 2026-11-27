@@ -1,9 +1,5 @@
 {% extends "base.html" %}
-
-{% block title %}
-Добавить задачу
-{% endblock %}
-
+{% block title %}Добавить{% endblock %}
 {% block content %}
 <h2>Новая задача</h2>
 
@@ -16,12 +12,10 @@
         <label>Название</label>
         <input type="text" name="title" value="{{ title|default('') }}">
     </p>
-
     <p>
         <label>Описание</label>
         <textarea name="description">{{ description|default('') }}</textarea>
     </p>
-
     <p>
         <label>Приоритет</label>
         <select name="priority">
@@ -29,7 +23,14 @@
             <option value="Low" selected>Низкий</option>
         </select>
     </p>
-
+    <p>
+        <label>Категория</label>
+        <select name="category_id">
+            {% for cat in categories %}
+                <option value="{{ cat.id }}">{{ cat.name }}</option>
+            {% endfor %}
+        </select>
+    </p>
     <button type="submit">Сохранить</button>
 </form>
 {% endblock %}
