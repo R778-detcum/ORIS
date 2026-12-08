@@ -2,12 +2,48 @@
 {% block title %}Главная{% endblock %}
 {% block content %}
 <h2>Мои задачи</h2>
-<div>
-    <a href="/?priority=all">Все задачи</a> |
-    <a href="/?priority=high">Только Высокий</a> |
-    <a href="/?priority=low">Только Низкий</a>
-</div>
+
+<form method="GET" style="background: #f0f0f0; padding: 10px; margin-bottom: 20px;">
+    <div style="margin-bottom: 10px;">
+        <label>Поиск:</label>
+        <input type="text" name="search" value="{{ search_query }}" placeholder="Название или описание...">
+        <button type="submit">Найти</button>
+        <a href="/">Сбросить</a>
+    </div>
+
+    <div>
+        <label>Сортировка:</label>
+        <select name="sort">
+            <option value="id" {% if sort_by == 'id' %}selected{% endif %}>По ID</option>
+            <option value="title" {% if sort_by == 'title' %}selected{% endif %}>По названию</option>
+            <option value="priority" {% if sort_by == 'priority' %}selected{% endif %}>По приоритету</option>
+        </select>
+
+        <select name="order">
+            <option value="desc" {% if order == 'desc' %}selected{% endif %}>По убыванию</option>
+            <option value="asc" {% if order == 'asc' %}selected{% endif %}>По возрастанию</option>
+        </select>
+
+        <label>Приоритет:</label>
+        <select name="priority">
+            <option value="all" {% if priority_filter == 'all' %}selected{% endif %}>Все</option>
+            <option value="High" {% if priority_filter == 'High' %}selected{% endif %}>Высокий</option>
+            <option value="Low" {% if priority_filter == 'Low' %}selected{% endif %}>Низкий</option>
+        </select>
+
+        <label>Статус:</label>
+        <select name="status">
+            <option value="all" {% if status_filter == 'all' %}selected{% endif %}>Все</option>
+            <option value="active" {% if status_filter == 'active' %}selected{% endif %}>В процессе</option>
+            <option value="done" {% if status_filter == 'done' %}selected{% endif %}>Выполненные</option>
+        </select>
+
+        <button type="submit">Применить</button>
+    </div>
+</form>
+
 <hr>
+
 {% if tasks %}
     {% for task in tasks %}
         <div>
@@ -26,7 +62,6 @@
             <form method="POST" action="{{ url_for('done_task', task_id=task.id) }}" style="display:inline;">
                 <button type="submit">{% if task.done %}Вернуть{% else %}Выполнено{% endif %}</button>
             </form>
-
             <form method="POST" action="{{ url_for('delete_task', task_id=task.id) }}" style="display:inline;">
                 <button type="submit">Удалить</button>
             </form>
@@ -34,6 +69,6 @@
         <hr>
     {% endfor %}
 {% else %}
-    <p>Задач пока нет.</p>
+    <p style="color: red;">По вашему запросу ничего не найдено.</p>
 {% endif %}
 {% endblock %}
