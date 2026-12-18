@@ -1,13 +1,49 @@
 from flask import Flask, render_template, request, redirect, url_for, session, abort
 import sqlite3
+import os
 from werkzeug.security import generate_password_hash, check_password_hash
 
 app = Flask(__name__)
 app.secret_key = 'super_secret_key_for_sessions'
+app.config["DATABASE"] = "app.db"
 
+class ValidationError(ValueError):
+    """Ошибка валидации входных данных."""
+    pass
+
+
+def validate_username(username):
+    if not isinstance(username, str):
+        raise ValidationError("Логин должен быть строкой")
+    cleaned = username.strip()
+    if not cleaned:
+        raise ValidationError("Логин не может быть пустым")
+    if len(cleaned) < 3 or len(cleaned) > 24:
+        raise ValidationError("Логин должен содержать от 3 до 24 символов")
+    return cleaned
+
+
+def validate_password(password):
+    if not isinstance(password, str):
+        raise ValidationError("Пароль должен быть строкой")
+    if not password or not password.strip():
+        raise ValidationError("Пароль не может быть пустым")
+    if len(password) < 4 or len(password) > 64:
+        raise ValidationError("Пароль должен содержать от 4 до 64 символов")
+    return password
+
+
+def validate_task_data(title, description, priority="Low"):
+    if not isinstance(title, str) or not title.strip():
+        raise ValidationError("Название задачи не может быть пустым")
+    if not isinstance(description, str) or not description.strip():
+        raise ValidationError("Описание задачи не может быть пустым")
+    if priority not in {"High", "Low"}:
+        raise ValidationError("Приоритет должен быть High или Low")
+    return title.strip(), description.strip(), priority
 
 def connect_db():
-    db = sqlite3.connect("app.db")
+    db = sqlite3.connect(app.config["DATABASE"])
     db.row_factory = sqlite3.Row
     return db
 
@@ -27,23 +63,28 @@ def init_db():
         db.commit()
 
 
-init_db()
-
+if not os.environ.get("IDEA_BOX_TESTING"):
+    init_db()
 
 @app.route("/register", methods=["GET", "POST"])
 def register():
     if request.method == "POST":
-        username = request.form.get("username", "").strip()
-        password = request.form.get("password", "").strip()
-        if not username or not password:
-            return render_template("register.html", error="Заполните все поля")
+        username = request.form.get("username", "")
+        password = request.form.get("password", "")
+        try:
+            username = validate_username(username)
+            password = validate_password(password)
+        except ValidationError as e:
+            return render_template("register.html", error=str(e))
         db = connect_db()
         user = db.execute("SELECT * FROM users WHERE username = ?", (username,)).fetchone()
         if user:
+            db.close()
             return render_template("register.html", error="Пользователь уже существует")
         hashed_pw = generate_password_hash(password)
         db.execute("INSERT INTO users (username, password_hash) VALUES (?, ?)", (username, hashed_pw))
         db.commit()
+        db.close()
         return redirect(url_for("login"))
     return render_template("register.html")
 
@@ -122,24 +163,24 @@ def add_task():
         return redirect(url_for("login"))
     db = connect_db()
     if request.method == "POST":
-        title = request.form.get("title", "").strip()
-        description = request.form.get("description", "").strip()
+        title = request.form.get("title", "")
+        description = request.form.get("description", "")
         priority = request.form.get("priority", "Low")
         category_id = request.form.get("category_id")
-
-        if not title or not description:
+        try:
+            title, description, priority = validate_task_data(title, description, priority)
+        except ValidationError as e:
             categories = db.execute("SELECT * FROM categories").fetchall()
-            return render_template("add.html", categories=categories, errors=["Все поля обязательны"], title=title,
-                                   description=description)
-
-        db.execute("""
-            INSERT INTO tasks (user_id, category_id, title, description, priority, done) 
-            VALUES (?, ?, ?, ?, ?, 0)
-        """, (session["user_id"], category_id, title, description, priority))
+            db.close()
+            return render_template("add.html", categories=categories,
+                                   errors=[str(e)],
+                                   title=title, description=description)
+        db.execute(""" INSERT INTO tasks (user_id, category_id, title, description, priority, done)
+                       VALUES (?, ?, ?, ?, ?, 0) """,
+                   (session["user_id"], category_id, title, description, priority))
         db.commit()
         db.close()
         return redirect(url_for("index"))
-
     categories = db.execute("SELECT * FROM categories").fetchall()
     db.close()
     return render_template("add.html", categories=categories)
@@ -168,29 +209,29 @@ def edit_task(task_id):
     if "user_id" not in session:
         return redirect(url_for("login"))
     db = connect_db()
-    task = db.execute("SELECT * FROM tasks WHERE id = ? AND user_id = ?", (task_id, session["user_id"])).fetchone()
-
+    task = db.execute("SELECT * FROM tasks WHERE id = ? AND user_id = ?",
+                      (task_id, session["user_id"])).fetchone()
     if task is None:
+        db.close()
         return "Task not found", 404
-
     if request.method == "POST":
-        title = request.form.get("title", "").strip()
-        description = request.form.get("description", "").strip()
+        title = request.form.get("title", "")
+        description = request.form.get("description", "")
         priority = request.form.get("priority", "Low")
         category_id = request.form.get("category_id")
-
-        if not title or not description:
+        try:
+            title, description, priority = validate_task_data(title, description, priority)
+        except ValidationError as e:
             categories = db.execute("SELECT * FROM categories").fetchall()
-            return render_template("edit.html", task=task, categories=categories, errors=["Все поля обязательны"])
-
-        db.execute("""
-            UPDATE tasks SET title=?, description=?, priority=?, category_id=? 
-            WHERE id=? AND user_id=?
-        """, (title, description, priority, category_id, task_id, session["user_id"]))
+            db.close()
+            return render_template("edit.html", task=task, categories=categories,
+                                   errors=[str(e)])
+        db.execute(""" UPDATE tasks SET title=?, description=?, priority=?, category_id=?
+                       WHERE id=? AND user_id=? """,
+                   (title, description, priority, category_id, task_id, session["user_id"]))
         db.commit()
         db.close()
         return redirect(url_for("detail", task_id=task_id))
-
     categories = db.execute("SELECT * FROM categories").fetchall()
     db.close()
     return render_template("edit.html", task=task, categories=categories)
